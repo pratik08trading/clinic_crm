@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ClinicOS — clinic demo</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; }
+  #root { height: 100%; }
+  #boot { height: 100vh; display: grid; place-items: center;
+          font-family: ui-sans-serif, system-ui, sans-serif; color: #6C7269; }
+</style>
+</head>
+<body>
+<div id="root"><div id="boot">Loading ClinicOS…</div></div>
+
+<script type="text/babel" data-type="module" data-presets="react">
+import React, { useState } from "https://esm.sh/react@18.2.0";
+import { createRoot } from "https://esm.sh/react-dom@18.2.0/client?deps=react@18.2.0";
+import {
+  LayoutGrid, CalendarDays, Users, Repeat, ListChecks, MessageCircle,
+  Plus, ArrowRight, X, Check, Phone, AlertTriangle, IndianRupee,
+  Sparkles, ChevronRight, Activity, Bell, Stethoscope
+} from "https://esm.sh/lucide-react@0.395.0?deps=react@18.2.0";
+import {
+  BarChart, Bar, XAxis, ResponsiveContainer, Cell
+} from "https://esm.sh/recharts@2.12.7?deps=react@18.2.0,react-dom@18.2.0";
+
+/* ---------- palette (inline styles keep it cohesive & compiler-free) ---------- */
+const T = {
+  paper: "#F2F0E8", panel: "#FFFFFF", ink: "#1B2A24", sub: "#6C7269",
+  line: "#E5E1D5", forest: "#1B6B4F", green: "#1F8A66", greenSoft: "#E7F1EC",
+  amber: "#B0702C", amberSoft: "#F6ECDD", rose: "#A8432C", roseSoft: "#F3E2DC",
+  chip: "#EDEBE1",
+};
+const inr = (n) => "₹" + (n || 0).toLocaleString("en-IN");
+
+/* ---------- specialty packs: the swappable layer ---------- */
+const PACKS = {
+  dental: {
+    name: "Dental", clinic: "Smile Studio", provider: "Dr. Mehta", assoc: "Dr. Sethi",
+    visitVerb: "In chair", recallLabel: "6-month recall", recallDays: 180,
+    recallText: "it's time for your dental cleaning", planWord: "treatment plan",
+    stock: "Gloves running low (2 boxes left)",
+    services: [["Cleaning & polish", 1500], ["Filling", 2500], ["Root canal", 8000], ["Crown fitting", 12000]],
+    plans: [["Crown on tooth #16", 12000], ["Single implant", 35000], ["Braces, full course", 65000]],
+  },
+  derma: {
+    name: "Dermatology", clinic: "Glow Skin Clinic", provider: "Dr. Rao", assoc: "Dr. Bose",
+    visitVerb: "In room", recallLabel: "skin follow-up", recallDays: 30,
+    recallText: "your skin follow-up is due", planWord: "procedure package",
+    stock: "Peel solution low (1 bottle left)",
+    services: [["Consultation", 800], ["Chemical peel", 3500], ["Acne care", 2000], ["Laser session", 6000]],
+    plans: [["6-session laser package", 30000], ["Pigmentation course", 18000], ["PRP for hair, 4x", 24000]],
+  },
+  physio: {
+    name: "Physiotherapy", clinic: "MoveWell Physio", provider: "Dr. Iyer", assoc: "Dr. Kapoor",
+    visitVerb: "On table", recallLabel: "next session", recallDays: 3,
+    recallText: "your next session is due", planWord: "session course",
+    stock: "Kinesio tape low (3 rolls left)",
+    services: [["Assessment", 1000], ["Therapy session", 900], ["Dry needling", 1500], ["Rehab session", 1200]],
+    plans: [["Knee rehab, 10 sessions", 9000], ["Back pain course, 8x", 7200], ["Post-op rehab, 12x", 13200]],
+  },
+  gp: {
+    name: "General practice", clinic: "CareFirst Clinic", provider: "Dr. Nair", assoc: "Dr. Das",
+    visitVerb: "In consult", recallLabel: "review", recallDays: 14,
+    recallText: "your review is due", planWord: "care plan",
+    stock: "Vaccine vials low (4 left)",
+    services: [["Consultation", 600], ["Health check-up", 1800], ["Vaccination", 1200], ["Minor procedure", 2500]],
+    plans: [["Diabetes care plan", 4000], ["BP monitoring plan", 3000], ["Annual health package", 5500]],
+  },
+};
+
+const NAMES = [
+  ["Aarav Shah", "98201 11234"], ["Priya Nair", "98677 45620"], ["Rohan Kulkarni", "99303 88210"],
+  ["Sneha Iyer", "90041 23344"], ["Imran Qureshi", "98330 65521"], ["Meera Joshi", "97698 11200"],
+  ["Vikram Rane", "98925 47781"], ["Fatima Sheikh", "90220 33410"], ["Karan Mehta", "98215 99012"],
+  ["Ananya Rao", "99876 22110"],
+];
+
+/* ---------- build a fresh dataset for a given pack ---------- */
+function seedData(key) {
+  const p = PACKS[key];
+  const svc = p.services, pl = p.plans, prov = [p.provider, p.assoc];
+  const patients = [
+    { id: 1, name: NAMES[0][0], phone: NAMES[0][1], status: "active", due: 4, ltv: 21500, plan: { item: pl[0][0], value: pl[0][1], accepted: false }, contacted: false },
+    { id: 2, name: NAMES[1][0], phone: NAMES[1][1], status: "lapsing", due: -42, ltv: 8200, plan: null, contacted: false },
+    { id: 3, name: NAMES[2][0], phone: NAMES[2][1], status: "active", due: 0, ltv: 14300, plan: null, contacted: false },
+    { id: 4, name: NAMES[3][0], phone: NAMES[3][1], status: "active", due: 12, ltv: 33900, plan: { item: pl[2][0], value: pl[2][1], accepted: false }, contacted: false },
+    { id: 5, name: NAMES[4][0], phone: NAMES[4][1], status: "lapsing", due: -78, ltv: 4600, plan: null, contacted: false },
+    { id: 6, name: NAMES[5][0], phone: NAMES[5][1], status: "active", due: 2, ltv: 19100, plan: { item: pl[1][0], value: pl[1][1], accepted: true }, contacted: false },
+    { id: 7, name: NAMES[6][0], phone: NAMES[6][1], status: "new", due: 7, ltv: 0, plan: null, contacted: false },
+  ];
+  const appts = [
+    { id: 11, pid: 3, time: "09:00", service: svc[0][0], amount: svc[0][1], stage: "paid", prov: prov[0] },
+    { id: 12, pid: 6, time: "09:45", service: svc[1][0], amount: svc[1][1], stage: "paid", prov: prov[0] },
+    { id: 13, pid: 1, time: "10:30", service: svc[2][0], amount: svc[2][1], stage: "chair", prov: prov[0] },
+    { id: 14, pid: 4, time: "11:15", service: svc[0][0], amount: svc[0][1], stage: "arrived", prov: prov[1] },
+    { id: 15, pid: 7, time: "12:00", service: svc[0][0], amount: svc[0][1], stage: "confirmed", prov: prov[1] },
+    { id: 16, pid: 5, time: "15:30", service: svc[3][0], amount: svc[3][1], stage: "booked", prov: prov[0] },
+    { id: 17, pid: 2, time: "16:15", service: svc[1][0], amount: svc[1][1], stage: "booked", prov: prov[1] },
+  ];
+  const waitlist = [
+    { id: 21, name: NAMES[7][0], phone: NAMES[7][1], want: svc[2][0], flex: "any afternoon" },
+    { id: 22, name: NAMES[8][0], phone: NAMES[8][1], want: svc[0][0], flex: "today if possible" },
+    { id: 23, name: NAMES[9][0], phone: NAMES[9][1], want: svc[3][0], flex: "this week" },
+  ];
+  const messages = [
+    { id: 31, t: "Today 08:02", who: "All patients today", type: "Reminder", text: `Reminder: appointment today at ${PACKS[key].clinic}. Reply C to confirm or R to reschedule.` },
+    { id: 32, t: "Yesterday 18:30", who: NAMES[1][0], type: "Recall", text: `Hi! ${PACKS[key].recallText[0].toUpperCase() + PACKS[key].recallText.slice(1)}. Book here: link.clinic/bk` },
+  ];
+  return { patients, appts, waitlist, messages, cash: 4000 };
+}
+
+function App() {
+  const [packKey, setPackKey] = useState("dental");
+  const [view, setView] = useState("today");
+  const [data, setData] = useState(() => seedData("dental"));
+  const [toast, setToast] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
+
+  const pack = PACKS[packKey];
+  const { patients, appts, waitlist, messages, cash } = data;
+
+  const STAGES = [
+    { key: "booked", label: "Booked", auto: true },
+    { key: "confirmed", label: "Confirmed", auto: true },
+    { key: "arrived", label: "Arrived", auto: true },
+    { key: "chair", label: pack.visitVerb, auto: false },
+    { key: "done", label: "Done", auto: false },
+    { key: "paid", label: "Paid", auto: true },
+  ];
+  const stageIdx = (k) => STAGES.findIndex((s) => s.key === k);
+  const pName = (pid) => (patients.find((x) => x.id === pid) || {}).name || "—";
+
+  const ping = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
+  const logMsg = (arr, who, type, text) =>
+    [{ id: Date.now() + Math.random(), t: "Just now", who, type, text }, ...arr];
+
+  const switchPack = (k) => { setPackKey(k); setData(seedData(k)); ping(`Reconfigured for ${PACKS[k].name} — same engine, new pack.`); };
+
+  /* advance an appointment one stage, with the automatic side-effects */
+  const advance = (id) => {
+    setData((d) => {
+      let cash = d.cash, messages = d.messages, patients = d.patients;
+      const appts = d.appts.map((a) => {
+        if (a.id !== id) return a;
+        const i = stageIdx(a.stage);
+        if (i >= STAGES.length - 1) return a;
+        const next = STAGES[i + 1].key;
+        const nm = pName(a.pid);
+        if (next === "done") {
+          patients = patients.map((p) => p.id === a.pid ? { ...p, due: pack.recallDays, status: "active", contacted: false } : p);
+          messages = logMsg(messages, nm, "Review", `Thanks for visiting ${pack.clinic}, ${nm.split(" ")[0]}! Tap to leave a quick review: link.clinic/rv`);
+          ping(`${nm} marked done · ${pack.recallLabel} auto-scheduled in ${pack.recallDays} days`);
+        } else if (next === "paid") {
+          cash = cash + a.amount;
+          messages = logMsg(messages, nm, "Payment", `Payment of ${inr(a.amount)} received via UPI. Receipt: link.clinic/rc`);
+          ping(`${inr(a.amount)} collected from ${nm} via UPI`);
+        } else if (next === "confirmed") {
+          messages = logMsg(messages, nm, "Confirmation", `${nm.split(" ")[0]} confirmed for ${a.time}.`);
+        }
+        return { ...a, stage: next };
+      });
+      return { ...d, appts, cash, messages, patients };
+    });
+  };
+
+  /* cancel -> waitlist auto-fill (the signature move) */
+  const cancelAppt = (id) => {
+    setData((d) => {
+      const appt = d.appts.find((a) => a.id === id);
+      if (!appt) return d;
+      let messages = d.messages, waitlist = d.waitlist;
+      let appts = d.appts.filter((a) => a.id !== id);
+      const released = pName(appt.pid);
+      if (waitlist.length) {
+        const w = waitlist[0];
+        waitlist = waitlist.slice(1);
+        appts = [...appts, { id: Date.now(), pid: -1, fillName: w.name, time: appt.time, service: appt.want || appt.service, amount: appt.amount, stage: "confirmed", prov: appt.prov }];
+        messages = logMsg(messages, w.name, "Waitlist", `A ${appt.time} slot just opened at ${pack.clinic}. It's yours — reply Y to take it.`);
+        messages = logMsg(messages, w.name, "Confirmation", `${w.name.split(" ")[0]} took the ${appt.time} slot. Chair stays full.`);
+        ping(`${released} cancelled → slot auto-filled with ${w.name} from waitlist`);
+      } else {
+        ping(`${released} cancelled · no waitlist match`);
+      }
+      return { ...d, appts, messages, waitlist };
+    });
+  };
+
+  /* send a WhatsApp action from follow-ups */
+  const sendFollowup = (pid, type) => {
+    setData((d) => {
+      const p = d.patients.find((x) => x.id === pid);
+      if (!p) return d;
+      let text;
+      if (type === "recall") text = `Hi ${p.name.split(" ")[0]}, ${pack.recallText}. Book a slot: link.clinic/bk`;
+      else if (type === "winback") text = `We miss you at ${pack.clinic}, ${p.name.split(" ")[0]}! Here's 15% off your next visit. Book: link.clinic/bk`;
+      else text = `${p.name.split(" ")[0]}, about your ${p.plan.item} (${inr(p.plan.value)}) — we now offer no-cost EMI. Questions? Just reply here.`;
+      const messages = logMsg(d.messages, p.name, type === "plan" ? "Plan nudge" : "Recall", text);
+      const patients = d.patients.map((x) => x.id === pid ? { ...x, contacted: true } : x);
+      ping(`WhatsApp sent to ${p.name}`);
+      return { ...d, messages, patients };
+    });
+  };
+
+  const addPatient = (name, phone, service) => {
+    setData((d) => {
+      const id = Math.max(0, ...d.patients.map((p) => p.id)) + 1;
+      const svc = pack.services.find((s) => s[0] === service) || pack.services[0];
+      const patients = [...d.patients, { id, name, phone, status: "new", due: 7, ltv: 0, plan: null, contacted: false }];
+      const appts = [...d.appts, { id: Date.now(), pid: id, time: "17:00", service: svc[0], amount: svc[1], stage: "booked", prov: pack.provider }];
+      const messages = logMsg(d.messages, name, "Confirmation", `Welcome to ${pack.clinic}, ${name.split(" ")[0]}! You're booked at 17:00. Reply C to confirm.`);
+      ping(`${name} added and booked for 17:00`);
+      return { ...d, patients, appts, messages };
+    });
+    setAddOpen(false);
+  };
+
+  /* derived KPIs */
+  const filled = appts.filter((a) => a.stage !== "booked").length;
+  const noShowRisk = appts.filter((a) => a.stage === "booked").length;
+  const followDue = patients.filter((p) => p.due <= 7 && !p.contacted).length;
+  const planOpen = patients.filter((p) => p.plan && !p.plan.accepted).length;
+  const weekData = [
+    { d: "Mon", v: 6 }, { d: "Tue", v: 8 }, { d: "Wed", v: 5 }, { d: "Thu", v: 9 },
+    { d: "Fri", v: 7, today: true }, { d: "Sat", v: 4 }, { d: "Sun", v: 0 },
+  ];
+
+  const nav = [
+    ["today", "Today", LayoutGrid], ["schedule", "Schedule", CalendarDays],
+    ["patients", "Patients", Users], ["followups", "Follow-ups", Repeat],
+    ["waitlist", "Waitlist", ListChecks], ["messages", "Messages", MessageCircle],
+  ];
+
+  return (
+    <div style={{ background: T.paper, color: T.ink, fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" }}
+      className="flex h-screen w-full overflow-hidden text-[15px]">
+
+      <style>{`
+        .text-\\[9px\\]{font-size:9px}
+        .text-\\[10px\\]{font-size:10px}
+        .text-\\[11px\\]{font-size:11px}
+        .text-\\[12px\\]{font-size:12px}
+        .text-\\[13px\\]{font-size:13px}
+        .text-\\[14px\\]{font-size:14px}
+        .text-\\[15px\\]{font-size:15px}
+        .text-\\[26px\\]{font-size:26px}
+        .min-h-\\[120px\\]{min-height:120px}
+        .w-\\[380px\\]{width:380px}
+        select,input,button{font-family:inherit}
+      `}</style>
+
+      {/* sidebar */}
+      <aside className="flex flex-col w-56 shrink-0 px-3 py-5" style={{ borderRight: `1px solid ${T.line}` }}>
+        <div className="flex items-center gap-2 px-2 mb-7">
+          <div className="grid place-items-center w-8 h-8 rounded-lg" style={{ background: T.forest }}>
+            <Activity size={18} color="#fff" />
+          </div>
+          <div>
+            <div className="font-semibold tracking-tight leading-none" style={{ color: T.forest }}>ClinicOS</div>
+            <div className="text-[11px]" style={{ color: T.sub }}>runs the front desk</div>
+          </div>
+        </div>
+        <nav className="flex flex-col gap-1">
+          {nav.map(([k, label, Icon]) => {
+            const on = view === k;
+            const badge = k === "followups" ? followDue : k === "waitlist" ? waitlist.length : 0;
+            return (
+              <button key={k} onClick={() => setView(k)}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl text-left transition-colors"
+                style={{ background: on ? T.greenSoft : "transparent", color: on ? T.forest : T.ink, fontWeight: on ? 600 : 400 }}>
+                <Icon size={18} />
+                <span className="flex-1">{label}</span>
+                {badge > 0 && (
+                  <span className="text-[11px] px-1.5 rounded-full" style={{ background: on ? T.green : T.chip, color: on ? "#fff" : T.sub }}>{badge}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="mt-auto px-2 pt-4" style={{ borderTop: `1px solid ${T.line}` }}>
+          <div className="flex items-center gap-2">
+            <div className="grid place-items-center w-8 h-8 rounded-full" style={{ background: T.chip }}>
+              <Stethoscope size={16} color={T.forest} />
+            </div>
+            <div className="leading-tight">
+              <div className="text-[13px] font-medium">{pack.provider}</div>
+              <div className="text-[11px]" style={{ color: T.sub }}>{pack.clinic}</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* main */}
+      <main className="flex-1 flex flex-col overflow-hidden">
+        {/* topbar */}
+        <header className="flex items-center gap-4 px-7 py-4" style={{ borderBottom: `1px solid ${T.line}` }}>
+          <div className="flex-1">
+            <h1 className="text-xl font-semibold tracking-tight capitalize">{view === "today" ? "Today" : view}</h1>
+            <div className="text-[12px]" style={{ color: T.sub }}>Friday, 24 June · {pack.clinic}</div>
+          </div>
+          {/* pack switcher */}
+          <div className="flex p-0.5 rounded-xl" style={{ background: T.chip }}>
+            {Object.entries(PACKS).map(([k, v]) => (
+              <button key={k} onClick={() => switchPack(k)}
+                className="px-3 py-1.5 rounded-lg text-[13px] transition-colors"
+                style={{ background: packKey === k ? T.panel : "transparent", color: packKey === k ? T.forest : T.sub, fontWeight: packKey === k ? 600 : 400, boxShadow: packKey === k ? "0 1px 2px rgba(0,0,0,.06)" : "none" }}>
+                {v.name.split(" ")[0]}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setAddOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-medium text-white"
+            style={{ background: T.forest }}>
+            <Plus size={16} /> Add patient
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-auto px-7 py-6">
+          {view === "today" && (
+            <Today {...{ T, pack, filled, total: appts.length, cash, noShowRisk, followDue, planOpen, weekData, STAGES, appts, patients, advance, setView }} />
+          )}
+          {view === "schedule" && (
+            <Schedule {...{ T, STAGES, appts, pName, advance, cancelAppt }} />
+          )}
+          {view === "patients" && (
+            <Patients {...{ T, patients, pack }} />
+          )}
+          {view === "followups" && (
+            <Followups {...{ T, patients, pack, sendFollowup }} />
+          )}
+          {view === "waitlist" && (
+            <Waitlist {...{ T, waitlist, appts, cancelAppt, pName }} />
+          )}
+          {view === "messages" && (
+            <Messages {...{ T, messages }} />
+          )}
+        </div>
+      </main>
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-[13px] shadow-lg z-50"
+          style={{ background: T.ink }}>
+          <Sparkles size={15} color={T.green} /> {toast}
+        </div>
+      )}
+
+      {addOpen && <AddModal {...{ T, pack, onClose: () => setAddOpen(false), onAdd: addPatient }} />}
+    </div>
+  );
+}
+
+/* ============================== TODAY ============================== */
+function Today({ T, pack, filled, total, cash, noShowRisk, followDue, planOpen, weekData, STAGES, appts, patients, advance, setView }) {
+  const kpis = [
+    { label: "Chairs filled", val: `${filled}/${total}`, hint: "of today's slots", tone: "green" },
+    { label: "Cash collected", val: inr(cash), hint: "today, via UPI", tone: "ink" },
+    { label: "Follow-ups due", val: followDue, hint: "auto-recall ready", tone: "amber" },
+    { label: "No-show risk", val: noShowRisk, hint: "unconfirmed", tone: noShowRisk ? "rose" : "ink" },
+  ];
+  const toneColor = { green: T.green, amber: T.amber, rose: T.rose, ink: T.ink };
+
+  /* attention list = the only things a human must touch */
+  const attention = [];
+  appts.filter((a) => a.stage === "booked").forEach((a) =>
+    attention.push({ k: "ns" + a.id, icon: Bell, tone: "rose", title: `${(patients.find(p => p.id === a.pid) || {}).name || a.fillName} hasn't confirmed`, sub: `${a.time} · ${a.service}`, act: "Resend reminder" }));
+  patients.filter((p) => p.status === "lapsing").slice(0, 2).forEach((p) =>
+    attention.push({ k: "lp" + p.id, icon: AlertTriangle, tone: "amber", title: `${p.name} is lapsing`, sub: `${-p.due} days overdue · win-back ready`, act: "Send win-back" }));
+  patients.filter((p) => p.plan && !p.plan.accepted).slice(0, 2).forEach((p) =>
+    attention.push({ k: "pl" + p.id, icon: IndianRupee, tone: "green", title: `${p.name} hasn't booked their ${p.plan.item}`, sub: `${inr(p.plan.value)} · nudge with EMI option`, act: "Nudge plan" }));
+
+  return (
+    <div className="grid grid-cols-3 gap-5">
+      {/* greeting + kpis span */}
+      <div className="col-span-3 grid grid-cols-4 gap-4">
+        {kpis.map((k) => (
+          <div key={k.label} className="rounded-2xl p-4" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+            <div className="text-[12px]" style={{ color: T.sub }}>{k.label}</div>
+            <div className="text-[26px] font-semibold mt-1 leading-none" style={{ color: toneColor[k.tone], fontVariantNumeric: "tabular-nums" }}>{k.val}</div>
+            <div className="text-[11px] mt-1.5" style={{ color: T.sub }}>{k.hint}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* signature: the autonomous loop, live */}
+      <div className="col-span-2 rounded-2xl p-5" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="font-semibold">The clinic loop, right now</h2>
+          <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: T.greenSoft, color: T.forest }}>● green = software runs it</span>
+        </div>
+        <p className="text-[12px] mb-4" style={{ color: T.sub }}>Every patient flows left to right on its own. {pack.provider} only steps in for one step.</p>
+        <div className="flex items-stretch gap-2">
+          {STAGES.map((s) => {
+            const here = appts.filter((a) => a.stage === s.key);
+            return (
+              <div key={s.key} className="flex-1 rounded-xl p-2.5 min-h-[120px]"
+                style={{ background: s.auto ? T.greenSoft : T.amberSoft, border: `1px solid ${s.auto ? "#CFE6DA" : "#EBD9C2"}` }}>
+                <div className="flex items-center gap-1 mb-2">
+                  <span className="text-[11px] font-semibold" style={{ color: s.auto ? T.forest : T.amber }}>{s.label}</span>
+                  {!s.auto && <span className="text-[9px] px-1 rounded" style={{ background: T.amber, color: "#fff" }}>YOU</span>}
+                </div>
+                <div className="flex flex-col gap-1">
+                  {here.map((a) => (
+                    <div key={a.id} className="text-[11px] px-1.5 py-1 rounded-md truncate" style={{ background: T.panel, color: T.ink }}>
+                      {a.time} · {((patients.find(p => p.id === a.pid) || {}).name || a.fillName || "—").split(" ")[0]}
+                    </div>
+                  ))}
+                  {here.length === 0 && <div className="text-[10px]" style={{ color: T.sub }}>—</div>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* week mini-chart + stock */}
+      <div className="rounded-2xl p-5 flex flex-col" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+        <h2 className="font-semibold mb-1">This week</h2>
+        <p className="text-[12px] mb-3" style={{ color: T.sub }}>appointments per day</p>
+        <div style={{ height: 110 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={weekData} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
+              <XAxis dataKey="d" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: T.sub }} />
+              <Bar dataKey="v" radius={[4, 4, 0, 0]}>
+                {weekData.map((e, i) => <Cell key={i} fill={e.today ? T.green : "#D7E3DA"} />)}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="mt-3 flex items-start gap-2 px-3 py-2 rounded-xl" style={{ background: T.amberSoft }}>
+          <AlertTriangle size={15} color={T.amber} className="mt-0.5 shrink-0" />
+          <div className="text-[12px]" style={{ color: T.amber }}>{pack.stock} · auto-reorder ready</div>
+        </div>
+      </div>
+
+      {/* needs you */}
+      <div className="col-span-3 rounded-2xl p-5" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-semibold">Needs you</h2>
+          <span className="text-[12px]" style={{ color: T.sub }}>{attention.length} items · everything else is handled</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {attention.map((a) => {
+            const c = { rose: T.rose, amber: T.amber, green: T.green }[a.tone];
+            return (
+              <div key={a.k} className="flex items-center gap-3 px-3 py-2.5 rounded-xl" style={{ border: `1px solid ${T.line}` }}>
+                <div className="grid place-items-center w-8 h-8 rounded-lg shrink-0" style={{ background: T.greenSoft }}>
+                  <a.icon size={16} color={c} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-medium truncate">{a.title}</div>
+                  <div className="text-[11px]" style={{ color: T.sub }}>{a.sub}</div>
+                </div>
+                <button onClick={() => setView("followups")} className="text-[12px] font-medium whitespace-nowrap flex items-center gap-0.5" style={{ color: T.forest }}>
+                  {a.act} <ChevronRight size={14} />
+                </button>
+              </div>
+            );
+          })}
+          {attention.length === 0 && <div className="text-[13px] col-span-2" style={{ color: T.sub }}>Nothing needs you right now. The loop is running itself.</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================== SCHEDULE ============================== */
+function Schedule({ T, STAGES, appts, pName, advance, cancelAppt }) {
+  const order = ["booked", "confirmed", "arrived", "chair", "done", "paid"];
+  const sorted = [...appts].sort((a, b) => a.time.localeCompare(b.time));
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+      {sorted.map((a, i) => {
+        const idx = STAGES.findIndex((s) => s.key === a.stage);
+        const done = a.stage === "paid";
+        return (
+          <div key={a.id} className="flex items-center gap-4 px-5 py-3.5" style={{ borderTop: i ? `1px solid ${T.line}` : "none" }}>
+            <div className="w-14 text-[13px] font-medium" style={{ fontVariantNumeric: "tabular-nums" }}>{a.time}</div>
+            <div className="w-48">
+              <div className="text-[14px] font-medium truncate">{a.pid === -1 ? a.fillName : pName(a.pid)}</div>
+              <div className="text-[11px]" style={{ color: T.sub }}>{a.service} · {a.prov}</div>
+            </div>
+            {/* stage track */}
+            <div className="flex-1 flex items-center gap-1">
+              {STAGES.map((s, si) => (
+                <div key={s.key} className="flex-1 h-1.5 rounded-full"
+                  style={{ background: si <= idx ? (s.auto ? T.green : T.amber) : T.chip }} />
+              ))}
+            </div>
+            <div className="w-24 text-[12px]" style={{ color: STAGES[idx].auto ? T.forest : T.amber }}>{STAGES[idx].label}</div>
+            <div className="flex gap-2 w-44 justify-end">
+              {!done && (
+                <button onClick={() => advance(a.id)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-white" style={{ background: T.forest }}>
+                  Advance <ArrowRight size={13} />
+                </button>
+              )}
+              {done && <span className="flex items-center gap-1 text-[12px]" style={{ color: T.green }}><Check size={14} /> complete</span>}
+              {(a.stage === "booked" || a.stage === "confirmed") && (
+                <button onClick={() => cancelAppt(a.id)} className="px-2.5 py-1.5 rounded-lg text-[12px]" style={{ background: T.roseSoft, color: T.rose }}>Cancel</button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <div className="px-5 py-3 text-[12px]" style={{ borderTop: `1px solid ${T.line}`, color: T.sub }}>
+        Tip: cancel an unconfirmed slot and watch the waitlist fill it automatically.
+      </div>
+    </div>
+  );
+}
+
+/* ============================== PATIENTS ============================== */
+function Patients({ T, patients, pack }) {
+  const badge = { active: [T.greenSoft, T.forest], lapsing: [T.roseSoft, T.rose], new: [T.amberSoft, T.amber] };
+  const dueLabel = (d) => d < 0 ? `${-d}d overdue` : d === 0 ? "due today" : `in ${d}d`;
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+      <div className="grid px-5 py-2.5 text-[11px] font-medium" style={{ gridTemplateColumns: "2fr 1.4fr 1fr 1.2fr 1.2fr", color: T.sub, borderBottom: `1px solid ${T.line}` }}>
+        <div>Patient</div><div>Phone</div><div>Status</div><div>{pack.recallLabel}</div><div>Lifetime value</div>
+      </div>
+      {patients.map((p, i) => (
+        <div key={p.id} className="grid px-5 py-3 items-center" style={{ gridTemplateColumns: "2fr 1.4fr 1fr 1.2fr 1.2fr", borderTop: i ? `1px solid ${T.line}` : "none" }}>
+          <div className="font-medium text-[14px]">{p.name}{p.plan && !p.plan.accepted && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded" style={{ background: T.greenSoft, color: T.forest }}>open {pack.planWord}</span>}</div>
+          <div className="text-[13px]" style={{ color: T.sub }}>{p.phone}</div>
+          <div><span className="text-[11px] px-2 py-0.5 rounded-full capitalize" style={{ background: badge[p.status][0], color: badge[p.status][1] }}>{p.status}</span></div>
+          <div className="text-[13px]" style={{ color: p.due < 0 ? T.rose : T.ink }}>{dueLabel(p.due)}</div>
+          <div className="text-[13px] font-medium" style={{ fontVariantNumeric: "tabular-nums" }}>{inr(p.ltv)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ============================== FOLLOW-UPS ============================== */
+function Followups({ T, patients, pack, sendFollowup }) {
+  const recalls = patients.filter((p) => p.status !== "lapsing" && p.due <= 7 && p.due >= 0);
+  const lapsing = patients.filter((p) => p.status === "lapsing");
+  const plans = patients.filter((p) => p.plan && !p.plan.accepted);
+
+  const Section = ({ title, subtitle, items, type, accent }) => (
+    <div className="rounded-2xl p-5" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+      <div className="flex items-baseline gap-2 mb-0.5">
+        <h2 className="font-semibold">{title}</h2>
+        <span className="text-[12px]" style={{ color: T.sub }}>{items.length}</span>
+      </div>
+      <p className="text-[12px] mb-3" style={{ color: T.sub }}>{subtitle}</p>
+      <div className="flex flex-col gap-2">
+        {items.map((p) => (
+          <div key={p.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl" style={{ border: `1px solid ${T.line}` }}>
+            <div className="flex-1 min-w-0">
+              <div className="text-[14px] font-medium">{p.name}</div>
+              <div className="text-[11px]" style={{ color: T.sub }}>
+                {type === "plan" ? `${p.plan.item} · ${inr(p.plan.value)}` : type === "winback" ? `${-p.due} days overdue` : `${pack.recallLabel} due`}
+              </div>
+            </div>
+            {p.contacted ? (
+              <span className="flex items-center gap-1 text-[12px]" style={{ color: T.green }}><Check size={14} /> sent</span>
+            ) : (
+              <button onClick={() => sendFollowup(p.id, type)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-white" style={{ background: accent }}>
+                <MessageCircle size={13} /> WhatsApp
+              </button>
+            )}
+          </div>
+        ))}
+        {items.length === 0 && <div className="text-[12px]" style={{ color: T.sub }}>All clear.</div>}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="grid grid-cols-3 gap-5">
+      <Section title="Recalls due" subtitle={`Predictive ${pack.recallLabel} — timed per patient, not a blanket blast`} items={recalls} type="recall" accent={T.forest} />
+      <Section title="Win back lapsing" subtitle="Patients drifting away — automated win-back with an offer" items={lapsing} type="winback" accent={T.amber} />
+      <Section title="Convert open plans" subtitle={`Unbooked ${pack.planWord}s — the money on the table`} items={plans} type="plan" accent={T.green} />
+    </div>
+  );
+}
+
+/* ============================== WAITLIST ============================== */
+function Waitlist({ T, waitlist, appts, cancelAppt, pName }) {
+  const cancellable = appts.filter((a) => a.stage === "booked" || a.stage === "confirmed");
+  return (
+    <div className="grid grid-cols-2 gap-5">
+      <div className="rounded-2xl p-5" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+        <h2 className="font-semibold mb-0.5">On the waitlist</h2>
+        <p className="text-[12px] mb-3" style={{ color: T.sub }}>The instant a slot frees up, the top match is offered it over WhatsApp — no one has to call.</p>
+        <div className="flex flex-col gap-2">
+          {waitlist.map((w, i) => (
+            <div key={w.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl" style={{ border: `1px solid ${T.line}` }}>
+              <div className="grid place-items-center w-7 h-7 rounded-full text-[12px] font-semibold" style={{ background: T.greenSoft, color: T.forest }}>{i + 1}</div>
+              <div className="flex-1">
+                <div className="text-[14px] font-medium">{w.name}</div>
+                <div className="text-[11px]" style={{ color: T.sub }}>wants {w.want} · {w.flex}</div>
+              </div>
+              <Phone size={15} color={T.sub} />
+            </div>
+          ))}
+          {waitlist.length === 0 && <div className="text-[12px]" style={{ color: T.sub }}>Waitlist empty — everyone got a slot.</div>}
+        </div>
+      </div>
+      <div className="rounded-2xl p-5" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+        <h2 className="font-semibold mb-0.5">Free a slot to see it fill</h2>
+        <p className="text-[12px] mb-3" style={{ color: T.sub }}>Cancel any unconfirmed appointment and the waitlist closes the gap on its own.</p>
+        <div className="flex flex-col gap-2">
+          {cancellable.map((a) => (
+            <div key={a.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl" style={{ border: `1px solid ${T.line}` }}>
+              <div className="w-12 text-[13px] font-medium">{a.time}</div>
+              <div className="flex-1 text-[13px]">{(a.pid === -1 ? a.fillName : pName(a.pid))} · {a.service}</div>
+              <button onClick={() => cancelAppt(a.id)} className="px-2.5 py-1.5 rounded-lg text-[12px]" style={{ background: T.roseSoft, color: T.rose }}>Cancel</button>
+            </div>
+          ))}
+          {cancellable.length === 0 && <div className="text-[12px]" style={{ color: T.sub }}>No open slots to cancel.</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================== MESSAGES ============================== */
+function Messages({ T, messages }) {
+  const tone = { Reminder: T.forest, Recall: T.amber, Payment: T.green, Review: T.forest, Confirmation: T.sub, Waitlist: T.amber, "Plan nudge": T.green };
+  return (
+    <div className="rounded-2xl p-5 max-w-2xl" style={{ background: T.panel, border: `1px solid ${T.line}` }}>
+      <h2 className="font-semibold mb-0.5">WhatsApp, sent automatically</h2>
+      <p className="text-[12px] mb-4" style={{ color: T.sub }}>Every message here went out without anyone typing it.</p>
+      <div className="flex flex-col gap-3">
+        {messages.map((m) => (
+          <div key={m.id} className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[13px] font-medium">{m.who}</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: T.greenSoft, color: tone[m.type] || T.sub }}>{m.type}</span>
+              <span className="text-[11px] ml-auto" style={{ color: T.sub }}>{m.t}</span>
+            </div>
+            <div className="text-[13px] px-3 py-2 rounded-xl rounded-tl-sm" style={{ background: T.greenSoft, color: T.ink }}>{m.text}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ============================== ADD MODAL ============================== */
+function AddModal({ T, pack, onClose, onAdd }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [service, setService] = useState(pack.services[0][0]);
+  const ok = name.trim() && phone.trim();
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center" style={{ background: "rgba(20,30,26,.45)" }} onClick={onClose}>
+      <div className="w-[380px] rounded-2xl p-5" style={{ background: T.panel }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-semibold">Add patient</h2>
+          <button onClick={onClose}><X size={18} color={T.sub} /></button>
+        </div>
+        <label className="text-[12px]" style={{ color: T.sub }}>Full name</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Anjali Verma"
+          className="w-full mt-1 mb-3 px-3 py-2 rounded-xl text-[14px] outline-none" style={{ background: T.paper, border: `1px solid ${T.line}` }} />
+        <label className="text-[12px]" style={{ color: T.sub }}>WhatsApp number</label>
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98xxx xxxxx"
+          className="w-full mt-1 mb-3 px-3 py-2 rounded-xl text-[14px] outline-none" style={{ background: T.paper, border: `1px solid ${T.line}` }} />
+        <label className="text-[12px]" style={{ color: T.sub }}>First appointment</label>
+        <select value={service} onChange={(e) => setService(e.target.value)}
+          className="w-full mt-1 mb-4 px-3 py-2 rounded-xl text-[14px] outline-none" style={{ background: T.paper, border: `1px solid ${T.line}` }}>
+          {pack.services.map((s) => <option key={s[0]}>{s[0]}</option>)}
+        </select>
+        <button disabled={!ok} onClick={() => onAdd(name.trim(), phone.trim(), service)}
+          className="w-full py-2.5 rounded-xl text-[14px] font-medium text-white" style={{ background: ok ? T.forest : T.chip, color: ok ? "#fff" : T.sub }}>
+          Add &amp; book at 17:00
+        </button>
+        <p className="text-[11px] mt-2 text-center" style={{ color: T.sub }}>A WhatsApp confirmation goes out instantly.</p>
+      </div>
+    </div>
+  );
+}
+
+
+createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
